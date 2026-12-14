@@ -37,9 +37,17 @@ export function SummarizeForm() {
     setErrors(NO_ERRORS);
 
     startTransition(async () => {
-      const response = await summarizeAction({ texts: result.data.texts });
-      if (!response.success) {
-        setErrors(response.errors);
+      try {
+        const response = await summarizeAction({ texts: result.data.texts });
+        if (!response.success) {
+          setErrors(response.errors);
+        }
+      } catch {
+        setErrors({
+          textErrors: {},
+          formError:
+            "Something went wrong. Please reload the page and try again.",
+        });
       }
     });
   }
