@@ -18,3 +18,24 @@ export const summarizeSchema = z.object({
 });
 
 export type SummarizeInput = z.infer<typeof summarizeSchema>;
+
+export type FormErrors = {
+  textErrors: Record<number, string>;
+  formError: string;
+};
+
+export function getFormErrors(error: z.ZodError): FormErrors {
+  const textErrors: Record<number, string> = {};
+  let formError = "";
+
+  for (const issue of error.issues) {
+    const index = issue.path[1];
+    if (typeof index === "number") {
+      textErrors[index] = issue.message;
+    } else {
+      formError = issue.message;
+    }
+  }
+
+  return { textErrors, formError };
+}
