@@ -1,14 +1,17 @@
 "use client";
 
-import { useState, type SubmitEvent } from "react";
+import { useState, useTransition, type SubmitEvent } from "react";
+import { summarizeAction } from "@/app/dashboard/actions";
 import { MAX_TEXTS } from "@/lib/constants";
-import { summarizeSchema } from "@/lib/schemas";
+import { getFormErrors, summarizeSchema, type FormErrors } from "@/lib/schemas";
+
+const NO_ERRORS: FormErrors = { textErrors: {}, formError: "" };
 
 export function SummarizeForm() {
   const [ids, setIds] = useState([0]);
   const [nextId, setNextId] = useState(1);
-  const [errors, setErrors] = useState<Record<number, string>>({});
-  const [formError, setFormError] = useState("");
+  const [errors, setErrors] = useState<FormErrors>(NO_ERRORS);
+  const [isPending, startTransition] = useTransition();
 
   function addText() {
     setIds([...ids, nextId]);
@@ -17,7 +20,7 @@ export function SummarizeForm() {
 
   function removeText(idToRemove: number) {
     setIds(ids.filter((id) => id !== idToRemove));
-    setErrors({});
+    setErrors(NO_ERRORS);
   }
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
@@ -27,24 +30,18 @@ export function SummarizeForm() {
     const result = summarizeSchema.safeParse({ texts });
 
     if (!result.success) {
-      const newErrors: Record<number, string> = {};
-      let newFormError = "";
-      for (const issue of result.error.issues) {
-        const index = issue.path[1];
-        if (typeof index === "number") {
-          newErrors[index] = issue.message;
-        } else {
-          newFormError = issue.message;
-        }
-      }
-      setErrors(newErrors);
-      setFormError(newFormError);
+      setErrors(getFormErrors(result.error));
       return;
     }
 
-    setErrors({});
-    setFormError("");
-    // TODO: send the validated texts to the Server Action
+    setErrors(NO_ERRORS);
+
+    startTransition(async () => {
+      const response = await summarizeAction({ texts: result.data.texts });
+      if (!response.success) {
+        setErrors(response.errors);
+      }
+    });
   }
 
   return (
@@ -56,12 +53,14 @@ export function SummarizeForm() {
             id={`text-${id}`}
             name="texts"
             rows={6}
-            aria-invalid={errors[index] ? true : undefined}
-            aria-describedby={errors[index] ? `text-${id}-error` : undefined}
+            aria-invalid={errors.textErrors[index] ? true : undefined}
+            aria-describedby={
+              errors.textErrors[index] ? `text-${id}-error` : undefined
+            }
           />
-          {errors[index] && (
+          {errors.textErrors[index] && (
             <p id={`text-${id}-error`} role="alert">
-              {errors[index]}
+              {errors.textErrors[index]}
             </p>
           )}
           {ids.length > 1 && (
@@ -80,9 +79,11 @@ export function SummarizeForm() {
         Add text
       </button>
 
-      {formError && <p role="alert">{formError}</p>}
+      {errors.formError && <p role="alert">{errors.formError}</p>}
 
-      <button type="submit">Summarize</button>
+      <button type="submit" disabled={isPending}>
+        {isPending ? "Summarizing..." : "Summarize"}
+      </button>
     </form>
   );
 }
