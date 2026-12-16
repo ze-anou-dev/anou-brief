@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, useTransition, type SubmitEvent } from "react";
-import { summarizeAction } from "@/app/dashboard/actions";
 import { MAX_TEXTS } from "@/lib/constants";
 import { getFormErrors, summarizeSchema, type FormErrors } from "@/lib/schemas";
 
 const NO_ERRORS: FormErrors = { textErrors: {}, formError: "" };
+const GENERIC_ERROR =
+  "Something went wrong. Please reload the page and try again.";
 
 export function SummarizeForm() {
   const [ids, setIds] = useState([0]);
@@ -38,16 +39,24 @@ export function SummarizeForm() {
 
     startTransition(async () => {
       try {
-        const response = await summarizeAction({ texts: result.data.texts });
-        if (!response.success) {
-          setErrors(response.errors);
-        }
-      } catch {
-        setErrors({
-          textErrors: {},
-          formError:
-            "Something went wrong. Please reload the page and try again.",
+        const response = await fetch("/api/summarize", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ texts: result.data.texts }),
         });
+        const data = await response.json();
+
+        if (!response.ok) {
+          setErrors(
+            data.errors ?? {
+              textErrors: {},
+              formError: data.error ?? GENERIC_ERROR,
+            },
+          );
+        }
+      } catch (error) {
+        console.error("Summarize request failed:", error);
+        setErrors({ textErrors: {}, formError: GENERIC_ERROR });
       }
     });
   }
